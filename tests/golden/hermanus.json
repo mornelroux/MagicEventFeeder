@@ -1,0 +1,41 @@
+{
+  "area": "Hermanus, Western Cape (50 km trips)",
+  "about": "Hand-checked expected results for the two seeded Hermanus trips. 'present' events must be found; 'absent' events must NOT be stored (outside every trip window, or in the past). Recurring events and seasons are checked for overlap with the window only; single events and month-only events are checked for exact dates.",
+  "checked": {
+    "by": "Claude Code, against the source text on 2026-11-30 (pdftotext of the municipal PDF; organiser pages)",
+    "to_do": "Candidate re-checks every entry by hand against the linked source and sets human_checked to true"
+  },
+  "windows": {
+    "miller": {"from": "2026-12-01", "to": "2026-12-10", "trip": "Miller family · first Cape trip"},
+    "weber": {"from": "2027-06-20", "to": "2027-07-05", "trip": "Weber · wine and birding"}
+  },
+  "sources": {
+    "pdf": "https://whalecoast.info/wp-content/uploads/2022/06/OM-Cape-Whale-Coast-Events-070826-1-1.pdf",
+    "fynarts": "https://www.hermanusfynarts.co.za/",
+    "market": "https://hermanuscountrymarket.co.za/",
+    "whalecoast": "https://whalecoast.info/"
+  },
+  "events": [
+    {"id": "G01", "expect": "present", "windows": ["miller"], "name": "Stanford 100 Miler", "kind": "single", "category": "fitness", "start": "2026-12-05", "end": "2026-12-05", "source": "pdf", "evidence": "5 Dec  Stanford 100 Miler  Stanford", "human_checked": false},
+    {"id": "G02", "expect": "present", "windows": ["miller"], "name": "Hawston Sea Festival", "kind": "single", "category": "festival", "start": "2026-12-05", "end": "2026-12-05", "source": "pdf", "evidence": "5 Dec  Hawston Sea Festival  Hawston Campsite", "human_checked": false},
+    {"id": "G03", "expect": "present", "windows": ["miller"], "name": "Ubumnandi Summer Picnic", "kind": "single", "category": "festival", "start": "2026-12-05", "end": "2026-12-05", "source": "pdf", "evidence": "5 Dec  Ubumnandi Summer Picnic  Mount Pleasant Sport Field, Hermanus", "human_checked": false},
+    {"id": "G04", "expect": "present", "windows": ["miller"], "name": "Christmas Lights Festival", "town": "Gansbaai", "kind": "single", "category": "festival", "start": "2026-12-01", "end": "2026-12-31", "date_precision": "month", "source": "pdf", "evidence": "Dec  Christmas Lights Festival  Gansbaai", "human_checked": false},
+    {"id": "G05", "expect": "present", "windows": ["miller"], "name": "Christmas Lights Campaign", "town": "Stanford", "kind": "single", "category": "festival", "start": "2026-12-01", "end": "2026-12-31", "date_precision": "month", "source": "pdf", "evidence": "Dec  Christmas Lights Campaign  Stanford", "human_checked": false},
+    {"id": "G06", "expect": "present", "windows": ["miller"], "name": "Sunset Sessions", "kind": "single", "category": "arts", "start": "2026-12-01", "end": "2026-12-31", "date_precision": "month", "source": "pdf", "evidence": "Dec  Sunset Sessions  Stanford Hills Estate", "human_checked": false},
+    {"id": "G07", "expect": "present", "windows": ["miller"], "name": "parkrun Groeneweide Gansbaai", "kind": "recurring", "category": "fitness", "source": "pdf", "evidence": "ParkRun every Saturday at 8:00 at Groeneweide Gansbaai, ...", "human_checked": false},
+    {"id": "G08", "expect": "present", "windows": ["miller"], "name": "parkrun Harold Porter Betty's Bay", "kind": "recurring", "category": "fitness", "source": "pdf", "evidence": "ParkRun every Saturday at 8:00 at ... Harold Porter Betty’s Bay, ...", "human_checked": false},
+    {"id": "G09", "expect": "present", "windows": ["miller"], "name": "parkrun Hemel-en-Aarde", "kind": "recurring", "category": "fitness", "source": "pdf", "evidence": "ParkRun every Saturday at 8:00 at ... Hemel-en-Aarde ...", "human_checked": false},
+    {"id": "G10", "expect": "present", "windows": ["miller"], "name": "parkrun Benguela Cove", "kind": "recurring", "category": "fitness", "source": "pdf", "evidence": "ParkRun every Saturday at 8:00 at ... Benguela Cove Hermanus.", "human_checked": false},
+    {"id": "G11", "expect": "present", "windows": ["miller"], "name": "Hermanus First Friday Artwalk", "kind": "recurring", "category": "arts", "source": "pdf", "evidence": "Hermanus First Friday Artwalk – 1st Friday of the month. (Fri 4 Dec 2026)", "human_checked": false},
+    {"id": "G12", "expect": "present", "windows": ["miller"], "name": "Hermanus Art in the Park", "kind": "recurring", "category": "arts", "source": "pdf", "evidence": "Hermanus Art in the Park at Hermanus Country Market venue 1st Sunday of the month. (Sun 6 Dec 2026)", "human_checked": false},
+    {"id": "G13", "expect": "present", "windows": ["miller", "weber"], "name": "Hermanus Country Market", "kind": "recurring", "category": "food_wine", "source": "market", "evidence": "We are open every Saturday, year round, from 9am to 2pm.", "human_checked": false},
+    {"id": "G14", "expect": "present", "windows": ["weber"], "name": "Hermanus FynArts Festival", "kind": "run", "category": "arts", "start": "2027-06-24", "end": "2027-07-04", "source": "fynarts", "evidence": "FynArts Festival:  24 June 2027 – 4 July 2027", "human_checked": false},
+    {"id": "G15", "expect": "present", "windows": ["weber"], "name": "Southern right whale season", "aliases": ["whale watching", "whale season"], "kind": "season", "category": "nature", "source": "whalecoast", "evidence": "Whale watching June till November (site tagline; whalecoast.info is not yet a seeded source)", "human_checked": false},
+
+    {"id": "N01", "expect": "absent", "name": "Sixth Cricket", "reason": "26 Dec 2026: after the Miller window", "source": "pdf", "human_checked": false},
+    {"id": "N02", "expect": "absent", "name": "Trans Agulhas Boat Race", "reason": "31 Dec 2026: after the Miller window", "source": "pdf", "human_checked": false},
+    {"id": "N03", "expect": "absent", "name": "Friday Night Market", "aliases": ["night market"], "reason": "11 & 18 Dec 2026: after the Miller window", "source": "market", "human_checked": false},
+    {"id": "N04", "expect": "absent", "name": "Hermanus Whale Festival", "reason": "2–4 Oct 2026: in the past and outside both windows", "source": "pdf", "human_checked": false},
+    {"id": "N05", "expect": "absent", "name": "Old Harbour Sunset Concert", "reason": "6 Mar 2027: outside both windows", "source": "fynarts", "human_checked": false}
+  ]
+}

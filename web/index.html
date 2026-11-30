@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" class="theme-light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event Feed</title>
+<script>
+  // Apply the saved theme before first paint (same rule as the prototype: ef-theme, else prefers-color-scheme).
+  (function () {
+    var dark = null;
+    try { var v = localStorage.getItem('ef-theme'); if (v) dark = v === 'dark'; } catch (e) {}
+    if (dark === null) { try { dark = matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { dark = false; } }
+    document.documentElement.className = dark ? 'theme-dark' : 'theme-light';
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="site-header-inner">
+    <div class="brand-row">
+    <a class="brand" href="#/trips">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="7" fill="#1E6B47"></rect><path d="M8 18c2-5 4-8 6-8s4 3 6 8" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round"></path><circle cx="14" cy="8" r="1.6" fill="#FFFFFF"></circle></svg>
+      <span class="brand-name">Event Feed</span>
+    </a>
+    <span id="mode-pill" class="mode-pill" hidden></span>
+    </div>
+    <nav id="nav" class="main-nav" aria-label="Main"></nav>
+    <button id="theme-toggle" class="theme-toggle" type="button"></button>
+  </div>
+</header>
+<main id="main" tabindex="-1"></main>
+<noscript><p style="padding:24px">Event Feed needs JavaScript.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
