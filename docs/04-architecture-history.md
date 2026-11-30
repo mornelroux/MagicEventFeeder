@@ -2,20 +2,20 @@
 
 This page shows how the architecture evolved, why each change was made and who made it.
 
-> **Authorship.** **v1 is my own design.** I drew it by hand in draw.io before any Claude-drawn diagram existed, and uploaded the image unchanged ([event-feed-v1-hand-drawn.png](diagrams/event-feed-v1-hand-drawn.png); my original draw.io file is [event-feed-v1-hand-drawn.drawio](diagrams/event-feed-v1-hand-drawn.drawio)).
+> **Authorship.** **v1 is my own design.** I drew it myself in draw.io (not on paper) before any Claude-drawn diagram existed, and uploaded the image unchanged ([event-feed-v1-original.png](diagrams/event-feed-v1-original.png); my original draw.io file is [event-feed-v1-original.drawio](diagrams/event-feed-v1-original.drawio)).
 > **v2 to v6 were drawn by Claude Code** from my v1 and the decisions I made at each step. The generator scripts are in [diagrams/generators/](diagrams/generators/). Every v2+ diagram marks fields added since v1 with a green **+**.
 > The decisions in each step below were mine. Claude proposed options and I chose, rejected or changed them. Where Claude raised an issue I hadn't, it says so.
 
 | Version | Drawn by | Trigger | Tables | Diagram |
 |---|---|---|---|---|
-| v1 | **Me (by hand)** | My first design after the research pass | 3 | [png](diagrams/event-feed-v1-hand-drawn.png) · [drawio](diagrams/event-feed-v1-hand-drawn.drawio) (my original file) |
+| v1 | **Me (draw.io)** | My first design after the research pass | 3 | [png](diagrams/event-feed-v1-original.png) · [drawio](diagrams/event-feed-v1-original.drawio) (my original file) |
 | v2 | Claude Code | Claude's review of v1 against the brief | 9 | [png](diagrams/event-feed-v2.png) · [drawio](diagrams/event-feed-v2.drawio) |
 | v3 | Claude Code | My feedback: too complex; no anticipated events | 6 | [png](diagrams/event-feed-v3.png) · [drawio](diagrams/event-feed-v3.drawio) |
 | v4 | Claude Code | My feedback: must scale to Southern Africa; trips drive the work | 7 | [png](diagrams/event-feed-v4.png) · [drawio](diagrams/event-feed-v4.drawio) |
 | v5 | Claude Code | My feedback: web UI needs, price, scope, personas, demo controls | 7 | [png](diagrams/event-feed-v5.png) · [drawio](diagrams/event-feed-v5.drawio) |
 | v6 | Claude Code | Building it, and live runs with real agents | 7 | [png](diagrams/event-feed-v6.png) · [drawio](diagrams/event-feed-v6.drawio) |
 
-**v6 is the current architecture.** It matches the code in `app/` and `pipeline/`.
+**v6 is the current architecture.** It matches the code in `app/` and `pipeline/`, except for three things it shows that are designed but not built: the weekly trigger (runs are started by hand, per area), starting the Scout automatically on CreateTrip, and marking areas dormant. The trust score is also recomputed on every write from accepted and rejected writes, not weekly from confirmations. The Source Scout has not run live.
 
 ---
 
@@ -37,9 +37,9 @@ I also asked how two trips with overlapping radii share events. The answer was a
 
 ---
 
-## v1: my hand-drawn design
+## v1: my own design
 
-![v1](diagrams/event-feed-v1-hand-drawn.png)
+![v1](diagrams/event-feed-v1-original.png)
 
 - **API:** CreateTrip, UpdateTripDetails, GetTripEvents, GetEventDetails.
 - **Data:** Trip, Event, and a TripEvent junction holding rank and status.
