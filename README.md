@@ -6,7 +6,7 @@ It can be used two ways: by **people in the web UI** and by **AI sessions (Claud
 
 | Read | For |
 |---|---|
-| [docs/04-architecture-history.md](docs/04-architecture-history.md) | How the architecture went from my hand-drawn v1 to the as-built v6, and why |
+| [docs/04-architecture-history.md](docs/04-architecture-history.md) | How the architecture went from my own v1 (drawn in draw.io) to the as-built v6, and why |
 | [docs/diagrams/event-feed-v6.png](docs/diagrams/event-feed-v6.png) | Current architecture |
 | [docs/03-api-contract.md](docs/03-api-contract.md) | Both APIs (also live at `/docs` and `/openapi.json`) |
 | [docs/02-agent-pipeline-spec.md](docs/02-agent-pipeline-spec.md) | The four pipeline agents, scope, price, personas and checks |
@@ -26,7 +26,7 @@ uv sync
 uv run python -m app.seed --sources
 ENABLE_DEMO_ENDPOINTS=1 uv run uvicorn app.main:app --port 8000
 ```
-- The seed step creates three persona trips and adds four hand-checked Hermanus sources.
+- The seed step creates three persona trips and adds four Hermanus sources taken from the research pass.
 - `ENABLE_DEMO_ENDPOINTS=1` switches on the demo pipeline screen. Leave it out in production.
 
 Then:
@@ -42,7 +42,7 @@ EVENT_FEED_API=http://localhost:8000 uv run python -m pipeline.run --area a_herm
 - This runs Scout (new areas only) → Finder per source (parallel) → Reviewer → Matcher → Tailor per trip (parallel). Each agent is a headless Claude Code job with one skill from [pipeline/.claude/skills/](pipeline/.claude/skills/), and it uses **only** the Agent API.
 - Run it weekly for each area that has an upcoming trip. In the web UI, **Refresh events (demo)** starts the same run and shows its progress.
 - **Cost controls:** each job has `--max-budget-usd`, and `MAX_RUN_COST_USD` caps the run (default $2). `--dry-run` makes no model calls.
-- **Measured cost:** about **$0.04** for a run where no page changed, and about **$0.35–0.45** for one that collects and reviews new events.
+- **Measured cost:** about **$0.04** for a run where no page changed, and about **$0.35–0.45** for one that collects or reviews new events.
 
 ## 3. Use it from the web UI
 
@@ -82,7 +82,7 @@ Use `detail=concise` for agents: it leaves out long quotes to save tokens.
 ```bash
 uv run python -m app.eval --write docs/eval
 ```
-This compares stored events with the hand-checked expected results in [tests/golden/hermanus.json](tests/golden/hermanus.json). It reports recall, field accuracy, false inclusions and unexpected events, grouped by skill version and model, so you can see what a skill or model change did. Latest report: [docs/eval/](docs/eval/).
+This compares stored events with the expected results in [tests/golden/hermanus.json](tests/golden/hermanus.json). Claude Code read the expected results from the source text; they are not yet checked by a human (the report shows how many are). It reports recall, field accuracy, false inclusions and unexpected events, grouped by skill version and model, so you can see what a skill or model change did. Latest report: [docs/eval/](docs/eval/).
 
 ## 6. Tests
 

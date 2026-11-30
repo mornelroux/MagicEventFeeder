@@ -1,6 +1,6 @@
 {
   "area": "Hermanus, Western Cape (50 km trips)",
-  "about": "Hand-checked expected results for the two seeded Hermanus trips. 'present' events must be found; 'absent' events must NOT be stored (outside every trip window, or in the past). Recurring events and seasons are checked for overlap with the window only; single events and month-only events are checked for exact dates.",
+  "about": "Expected results for the two seeded Hermanus trips. 'present' events must be found; 'absent' events must NOT be stored (outside every trip window, or in the past). Recurring events and seasons are checked for overlap with the window only; single events and month-only events are checked for exact dates.",
   "checked": {
     "by": "Claude Code, against the source text on 2026-11-30 (pdftotext of the municipal PDF; organiser pages)",
     "to_do": "Candidate re-checks every entry by hand against the linked source and sets human_checked to true"

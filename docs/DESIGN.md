@@ -1,193 +1,211 @@
 # Event Feed: design write-up
 
-> **Draft for me to make my own.** Claude Code drafted this from the design work in this repo. Before submitting, I rewrite it in my own words and fill in every `[ME: …]` placeholder. Every number in it comes from a test, a live run or a fetched pricing page, and each says which.
+## 1. The problem
 
-## 1. Summary
+A travel planner wants to show their clients the events happening near the places they'll visit in Southern Africa, during the dates they're there. The hard part is time. A trip is usually started 6 to 18 months ahead, so many events aren't listed yet, and the details of the ones that are can change before the trip. Planners need a place where they can look up events for a location and get **up-to-date information from several sources**, along with **why each event is relevant to this trip and this client**.
 
-A travel planner wants to know **what is on, during this traveller's stay, that this traveller would care about, and how sure we are**. They ask 6–18 months before the trip and look again months later.
+**The tension I had to resolve.** Nearby trips shouldn't trigger separate searches: one event should be found, reviewed and stored once, and shared by every trip it matches. That keeps cost down. But each planner also needs to know whether an event has changed *for their trip* since they last looked. So the work has to be shared, while change tracking is per trip. My answer:
+- the **event** is stored once, per area;
+- the **link between a trip and an event** carries that trip's status: new, seen, changed or removed.
 
-The feed is built around that question:
-- **Trips drive the work.** Creating a trip with one location, a radius and dates either reuses an existing *area* or creates a new one. A Source Scout agent finds and scores sources for each new area.
-- **Agents collect; code decides.** Each week, Finder agents read each source in each active area and submit events with a verbatim quote. Plain code fetches the page and checks the quote is on it, validates dates, geocodes the venue, removes duplicates and scores confidence. An event is **kept only if it falls inside a trip's radius and dates**.
-- **Agents judge.** A Reviewer agent confirms events using the server's recheck. A Tailor agent ranks each trip's events for its traveller, with a one-line reason each.
-- **Two equal ways in.** Planners use a web UI. AI sessions (Claude Code, Codex) use the same Planner API through a skill.
+**Why trips drive the work.** Trips can be anywhere in Southern Africa. Collecting everything in a region, for every taste, would mean reviewing events no trip will ever use, which is cost with no value. So only events that fall inside an active trip's radius and dates are collected, reviewed and stored. Areas are created by trips, and overlapping trips share an area, so the same search never runs twice.
 
-It runs today, end to end, on real Hermanus sources. Measured cost: **about $0.04 for a week where nothing changed, about $0.40 for a week that collects new events.**
+**In one sentence:** this is a simple, scalable event feed.
 
-## 2. Data model, interface and agents
+## 2. Architecture: where I started and where it ended
 
-**Data model: 7 tables (SQLite)** ([diagram](diagrams/event-feed-v6.png))
+**My original design (v1), which I drew myself in draw.io:**
 
-| Table | Holds | Why it exists |
+![My original architecture (v1), drawn in draw.io](diagrams/event-feed-v1-original.png)
+
+**The final architecture (v6), drawn by Claude Code from my decisions.** Three things it shows are designed but not built yet: the weekly trigger (runs are started by hand, one area at a time), starting the Scout automatically when a trip creates an area, and marking an area dormant when its last trip ends.
+
+![Final as-built architecture (v6)](diagrams/event-feed-v6.png)
+
+The four versions in between, and the decision behind each change, are in [04-architecture-history.md](04-architecture-history.md).
+
+## 3. How it works
+
+1. **A planner creates a trip** with one location, a radius and dates.
+   - If an existing area covers it, matching events show straight away.
+   - Otherwise a new area is created, and a **Source Scout** agent finds sources for it; code scores them. The Scout is built and dry-run tested but has not run live: the four Hermanus sources were seeded from the research.
+2. **On each run (intended weekly; started by hand today), Event Finder agents** read each source in each active area, one job per source, in parallel. They submit events with a verbatim quote from the page.
+3. **Plain code decides what's kept.** It:
+   - fetches the page and checks the quote is on it;
+   - validates the dates;
+   - geocodes the venue;
+   - merges duplicates;
+   - scores confidence;
+   - keeps the event only if it's inside a trip's radius and dates.
+4. **An Event Reviewer** confirms events. It uses the server's recheck of each page, then judges scope, duplicates and conflicts.
+5. **A Trip Matcher** (one SQL query) links events to trips and marks them new, changed or removed.
+6. **A Trip Tailor**, one job per trip in parallel, ranks each trip's events for that traveller, with a one-line reason each.
+7. **Planners read the feed** in the web UI. **AI sessions** (Claude Code, Codex) read the same Planner API through a skill.
+
+## 4. Data model: 7 tables
+
+| Table | Holds |
+|---|---|
+| `area` | Centre, radius and status (pending / active / dormant). Created by the first trip it covers and shared by overlapping trips |
+| `trip` | One location, a radius, dates, the traveller description and age group |
+| `event` | What, when, where and price. Stored once, shared by every trip that matches it. Coordinates come from a geocoder, never an LLM |
+| `trip_event` | The link between a trip and an event: rank, reason, suitability, and the status new / seen / changed / removed |
+| `source` | URL, kind, trust score with its breakdown, robots.txt exclusion, and planner verification |
+| `event_source` | The verbatim quote and page behind each event, plus the agent, skill version and model that wrote it |
+| `event_change` | Append-only history of every change. Nothing is deleted |
+
+**How the brief's example events would be stored.** Only the market and FynArts rows are in the feed today. The whale season is not captured yet: no seeded source states it.
+
+| Brief example | Stored as |
+|---|---|
+| J. Cole, 12 Dec | `single` event |
+| Saturday country market | `recurring` event, with the recurrence as the source states it ("every Saturday") |
+| Theatre show with 81 dates | `run` event with a start and an end |
+| Whale season, June–November | `season` event |
+| FynArts Festival, June 2027 | `run` event that appears once FynArts publishes the dates |
+
+## 5. Interface and agents
+
+**Two APIs on one FastAPI server.** The full contract is in [03-api-contract.md](03-api-contract.md); the interactive docs are at `/docs`.
+- **Planner API**, for the web UI and planning agents. Its key call, **GetTripEvents**, returns everything a screen needs in one response: details, price, confidence with an explanation, rank and reason, new/changed status, and sources with links and quotes.
+- **Agent API**, for pipeline agents only. Agents never touch the database.
+- **Errors** always say how to fix the request: `{"error": "...", "fix": "..."}`.
+
+**Four agents.** Each is a headless Claude Code job with one skill ([skills](../pipeline/.claude/skills/)):
+
+| Agent | Model | Job |
 |---|---|---|
-| `area` | centre, radius, status (pending / active / dormant) | Shared unit of work, so overlapping trips never repeat a search |
-| `trip` | one location, radius, dates, traveller description, age group | The demand. It decides which areas and dates get collected |
-| `event` | what, when (`kind`: single / recurring / run / season, `start`, `end`, recurrence as the source states it, date precision), where (`lat`, `lng`, set by a geocoder, never by an LLM), price (free / paid / unknown), confidence, status | Stored once, shared by every trip that matches it |
-| `trip_event` | junction: rank, reason, suitability, status (new / seen / changed / removed) | A many-to-many link. Status powers "what changed since I last looked" |
-| `source` | URL, kind, trust score and breakdown, robots.txt exclusion, planner verification | Sources are **ranked, not approved** |
-| `event_source` | verbatim quote, page URL, and the agent, skill version and model that wrote it | The evidence behind each event, and the record that lets runs be compared over time |
-| `event_change` | field, old → new, source, agent | Append-only history. Nothing is deleted |
+| Source Scout | Sonnet | Finds sources for a new area and records evidence. Code calculates the trust score |
+| Event Finder | Haiku | Checks whether the page changed, then extracts in-scope events with a verbatim quote |
+| Event Reviewer | Sonnet | Uses the server's recheck, then judges scope, duplicates and conflicts |
+| Trip Tailor | Haiku | Ranks every matched event for the traveller, with a reason |
 
-**The four time shapes in one model:**
-- J. Cole on 12 Dec is `single`.
-- The Saturday market is `recurring` ("every Saturday", as the source states it).
-- An 81-date theatre show is a `run` with a start and an end.
-- "Whales, June–November" is a `season`.
-- The FynArts Festival in June 2027 is a `run` that only appears once FynArts publishes its dates.
+A **planner skill** ([.claude/skills/event-feed-planner](../.claude/skills/event-feed-planner/SKILL.md)) lets any Claude session answer planning questions through the Planner API.
 
-**Interface: two APIs on one FastAPI server** ([contract](03-api-contract.md); OpenAPI at `/docs`)
-- **Planner API** (web UI and planning agents): CreateTrip, UpdateTrip and GetTripEvents. GetTripEvents returns everything a screen needs in one response: details, price, confidence with an explanation, rank and reason, new/changed status, and sources with links and quotes. Also GetEventDetails (with history), MarkTripViewed, Verify/UnverifySource, and RefreshTrip / GetPipelineRun (demo only).
-- **Agent API** (pipeline agents only). Agents never touch the database. Every write carries `X-Agent`, `X-Skill-Version` and `X-Model`.
-- Every error says how to fix the request: `{"error": "...", "fix": "..."}`.
+## 6. Principles
 
-**Agents: headless Claude Code jobs, one skill each** ([skills](../pipeline/.claude/skills/), [spec](02-agent-pipeline-spec.md))
+Each one is a rule, with what I accept by choosing it.
 
-| Agent | Runs | Model | What it does | What it may not do |
-|---|---|---|---|---|
-| Source Scout | Once per new area | Sonnet | Finds sources and records evidence for each trust check | Score sources (code does), put traveller details in searches |
-| Event Finder | Weekly, one job per source, in parallel | Haiku | Checks whether the page changed; extracts in-scope events with a verbatim quote | Invent dates, years, prices, recurrences or audiences; produce coordinates |
-| Event Reviewer | After the Finders, one job per area | Sonnet | Uses the server's recheck; judges scope, duplicates and conflicts | Read pages itself, delete anything, settle conflicts silently |
-| Trip Tailor | One job per trip with changes, in parallel | Haiku | Ranks every matched event with a reason tied to the traveller | Drop events, penalise price, stereotype |
+1. **No source, no event.** Every event carries a verbatim quote that code finds on the page. *I accept:* events that exist only on Facebook or by word of mouth are missed.
+2. **Only verified, published facts.** No projected dates, and no inferred recurrence, price or audience. *I accept:* trips far in the future look sparse until organisers publish.
+3. **Trips drive the work; store only what trips need.** *I accept:* new trip dates in an existing area need a collection before their events appear.
+4. **LLMs at the edges, plain code at the core.** Agents extract, judge and rank. Code fetches, checks, geocodes, deduplicates, scores and matches. *I accept:* more schema up front.
+5. **Simple and boring.** Python, FastAPI, SQLite and 7 tables. *I accept:* a single node.
 
-A Planner skill ([.claude/skills/event-feed-planner](../.claude/skills/event-feed-planner/SKILL.md)) lets any Claude session answer planning questions through the Planner API. In a test, a Haiku session answered "what's on for the Miller trip" with sources and quotes for about $0.01.
+## 7. Decisions made
 
-## 3. Principles: each one is a rule and what I accept by choosing it
+| Decision | Choice |
+|---|---|
+| Project future events from previous years? | **No.** Verified facts over coverage |
+| Approve sources, or rank them? | **Rank** with a trust score (0–100). A planner can verify a source, which raises its score to at least 80 |
+| Multi-stop trips? | **Not for now.** One location per trip |
+| Which events are in scope? | Festivals, sport, food & wine, arts, nature seasons, fitness (including parkrun). Church events, civic/municipal business and informal events are out |
+| Price? | On every event: free, paid or unknown. Never inferred |
+| Run agents in parallel? | Finder and Tailor run in parallel. The Reviewer is one job per area, because duplicate decisions need every candidate in view |
 
-1. **No source, no event.** Every event has a verbatim quote that code finds on the page. *I accept:* events that exist only on Facebook or by word of mouth are missed.
-2. **Only verified, published facts.** No projected dates, and no inferred recurrence, price or audience. *I accept:* trips far in the future look sparse. The June 2027 trip has 2 events today, and more appear as *new* as organisers publish.
-3. **Trips drive the work; store only what trips need.** *I accept:* new trip dates in an existing area need a targeted collection before their events appear.
-4. **LLMs at the edges, plain code at the core.** Agents extract, judge and rank. Code fetches, checks, geocodes, deduplicates, scores and matches. *I accept:* more schema up front, and a server that has to read PDFs.
-5. **Simple and boring.** Python, FastAPI, SQLite, 7 tables, a static UI with no build step. *I accept:* a single node. Scaling out is a problem I don't have yet.
+## 8. What has been checked
 
-## 4. Open decisions: question, recommendation, and one example worked both ways
+- **24 automated tests:**
+  - the hand-worked matching cases ([01-trip-event-example.md](01-trip-event-example.md));
+  - the quote, date and robots checks;
+  - scoring;
+  - the end-to-end API flow;
+  - scheduler dry runs;
+  - the evaluator.
+- **Write checks against the live web:** an invented FynArts date was rejected; the real one was accepted and geocoded.
+- **Live pipeline on real Hermanus sources.** Claude Code compared the 12 events extracted from the municipal events PDF with the PDF text: they match on name, date and venue. I have not re-checked them by hand. The Reviewer later deactivated one of the 12 (Art in the Park). Events outside the trip windows were skipped.
+- **Golden-set evaluation** ([eval report](eval/eval-2026-11-30.md)):
+  - 13 of 15 expected events found;
+  - every found event matches the golden set on kind, category and dates (recurring events are compared on kind and category only);
+  - no event that should have been excluded was stored;
+  - the golden set was written by Claude Code from the source text and is not yet checked by me (0 of 20 entries).
+- **Live runs found and fixed** four bugs:
+  - the Reviewer couldn't read PDFs;
+  - audience tags were guessed;
+  - the scheduler reported "done" when jobs had failed;
+  - Claude Code's shell safety check blocked the Tailor's commands.
 
-**1. Should a trip have several stops?**
-*Recommendation:* not now. Add a `trip_stop` table when planners ask for it.
+## 9. Cost and scale
+
+**Models:**
+- Haiku for the high-volume Finder and Tailor;
+- Sonnet for the Scout and Reviewer, where judgement matters.
+
+**Measured on Hermanus (4 sources, 2 trips):**
+- **about $0.04** for a week where no page changed;
+- **about $0.35–0.45** for a run that collects or reviews new events. This comes from two runs ($0.42 and $0.34), each with one failed step, so no single clean collect-and-review run has been measured yet.
+
+**Safeguards:** each job has a per-job budget cap, and each run has a run cost cap.
+
+**How it scales:**
+- Model cost grows with **active areas × sources**, not with trips or queries.
+- Reading the feed makes no model calls.
+- The Trip Matcher is an indexed query: O(log n + k) per trip.
+
+## 10. Why this tech
+
+- **Python, FastAPI and SQLite:** Magic Safari's own stack, and simple.
+- **Headless Claude Code as the agent runtime:** it is literally "a normal Claude using the API", with skills built in.
+- **Static web UI:** built from the approved prototype, with no build step.
+
+## 11. Sources
+
+Four sources are in the feed for Hermanus, chosen from a survey of 18 ([research/03-hermanus-sources.md](research/03-hermanus-sources.md)):
+- the Overstrand municipal events sheet (a PDF; the best single source for the region);
+- the FynArts, Whale Festival and Country Market organiser sites.
+
+**How sources are chosen:** organisers and official tourism first, then venues and ticketing. Aggregators only fill gaps, and score low. A site whose robots.txt blocks AI agents is excluded (Kalfiefees). Facebook is out: it needs a login and its terms forbid it.
+
+## 12. Open decisions
+
+**1. Should a trip have several stops?** *Recommendation:* not now.
 - *Example:* Cape Town for 3 nights, then Hermanus for 2.
-- **Without stops:** the planner creates two trips. That works today, but the itinerary isn't one object.
-- **With stops:** one trip with two stops, and the matcher runs once per stop. That's one more table and a slightly more complex matcher.
+- **Without stops:** the planner creates two trips. It works today, but the itinerary isn't one object.
+- **With stops:** one trip with two stops, and the matcher runs once per stop. That costs one more table.
 
-**2. Should the Reviewer run in parallel?**
-*Recommendation:* only when the review queue is larger than about 20 events. Code groups the queue into sets of possible duplicates, and each set gets its own job.
-- *Example 1:* this week's 13 Hermanus events. One job cost about $0.30 and took a few minutes, which is fine.
-- *Example 2:* a new area's first collection of about 150 events. One job takes too long. About 20 groups across 3 parallel jobs finish much faster for similar token cost, and no two jobs can ever see the same duplicate pair.
-
-**3. Should Claude desktop / claude.ai get an MCP server?**
-*Recommendation:* not yet. Claude Code (interactive or headless) already uses the API through the skill.
-- **Without MCP:** a planner using the Claude desktop app can't reach a local server.
-- **With MCP:** they can. It means about 80 lines of code and one more component to maintain.
-
-**4. Should events be projected from previous years?** *Decided: no.* I chose verified facts over coverage.
+**2. Should events be projected from previous years?** *Recommendation:* no.
 - *Example:* a trip for 1–4 Oct 2027, viewed today. The Whale Festival was on 2–4 Oct in 2026.
-- **With projection:** "Hermanus Whale Festival, expected early Oct 2027" appears now. It could be on the wrong weekend and lead the planner to book around a guess.
-- **Without:** nothing shows until the festival publishes its 2027 dates. Then it appears as *new* and verified, with its source.
+- **With projection:** "Whale Festival, expected early Oct 2027" appears now. It could be the wrong weekend, and the planner books around a guess.
+- **Without:** nothing shows until the festival publishes its 2027 dates. Then it appears as *new*, with its source.
 
-[ME: say whether I sent these open questions to Magic Safari's internal "customer" by email, and what they answered.]
+**3. Should the Reviewer run in parallel?** *Recommendation:* only when the queue is large (more than about 20 events).
+- *Example:* a new area's first collection of about 150 events.
+- **One job:** every possible duplicate is in view, but the job is slow.
+- **Parallel jobs:** code first groups possible duplicates, and each group gets its own job. It is faster, and it needs more code.
 
-## 5. How it is checked
+## 13. Cases worked by hand
 
-**Hand-worked cases, with expected results written before the code** ([01-trip-event-example.md](01-trip-event-example.md); `tests/test_matcher.py`):
+Expected results were written before the matcher ([01-trip-event-example.md](01-trip-event-example.md), section 4; `tests/test_matcher.py`). That document predates v3, so its schema is older than the code; the cases and expected results still hold.
 
 | Case | Expected | Result |
 |---|---|---|
-| Trip 1: Hermanus, 10 km, 18–24 Sep 2027 | Market, whale season, Fernkloof (not Stanford in Bloom: too far) | ✓ |
-| Trip 2: Stanford, 25 km, 1–7 Oct 2027 | Market, whale season, Wine & Cheese, Whale Festival (shared events stored once) | ✓ |
-| Revisit after a date moves and a festival changes | Wine & Cheese *removed*, Whale Festival *changed* | ✓ |
+| Trip 1: Hermanus, 10 km, 18–24 Sep 2027 | Market, whale season and Fernkloof Flower Show. Not Stanford in Bloom (21 km away) | Pass |
+| Trip 2: Stanford, 25 km, 1–7 Oct 2027 | Market, whale season, Wine & Cheese and Whale Festival. Shared events are stored once | Pass |
+| Revisit after Wine & Cheese moves to 9 Oct and the Whale Festival changes | Wine & Cheese shows as *removed*, Whale Festival as *changed* | Pass |
 
-**Write checks against the real web** (live, 30 Nov 2026):
-- An invented FynArts date ("20 June 2027") was **rejected** with `quote_not_on_page`.
-- The real date ("24 June 2027 – 4 July 2027") was accepted and geocoded.
+**How I'd measure a change:** every write records the agent, skill version and model. After changing a skill or model, I rerun the area and run `uv run python -m app.eval`, which reports recall and field accuracy by skill version.
 
-**Live pipeline on Hermanus:**
-- I checked the 12 events extracted from the municipal PDF against the PDF itself. All 12 match on name, date, venue, and the year from the sheet's header.
-- Out-of-window events (26 Dec cricket, 31 Dec boat race) were correctly skipped.
+**The two golden-set misses:**
+- **Whale season:** no seeded source states it. This is a coverage gap.
+- **Art in the Park:** the Finder's quote didn't name the event, so the Reviewer deactivated it. The skill now asks for the whole line; that change has not been re-run yet.
 
-**Persona check** (spec §6). For the family with two children under 5:
-- the market and the Christmas Lights rank above the Stanford 100 Miler, which is flagged a *poor* fit;
-- every reason names a fact about the trip.
+## 14. Execution plan
 
-**Golden set** ([tests/golden/hermanus.json](../tests/golden/hermanus.json); `uv run python -m app.eval`; report in [eval/](eval/)):
-- **What it holds:** 15 events that must be found and 5 that must **not** be stored (outside every trip window, or in the past). All 20 come from the source text.
-- **Results:**
-  - recall **13/15**;
-  - field accuracy (kind, category, dates) **13/13**;
-  - false inclusions **0**;
-  - unexpected events **0**.
-- **The two misses are both informative:**
-  - **Whale season** has no seeded source that states it (whalecoast.info's homepage isn't a source yet). That's a coverage gap, not an extraction error.
-  - **Art in the Park** was extracted, then deactivated by the Reviewer. The Finder's quote ("venue 1st Sunday of the month") didn't name the event, and the recheck gave the Reviewer no surrounding text.
-  - *Fix:* the recheck now returns the text around the quote, and the Finder skill now asks for the whole line, including the name. The effect shows up as a new skill version in the next evaluation.
-- [ME: I re-checked every golden entry by hand against its source: `human_checked` is true for all 20.]
+Built in this order, highest risk first: the time model and matcher, the write checks, the end-to-end API test, the scheduler with dry runs, live runs, then the UI.
 
-**Automated:** 24 pytest tests cover:
-- the matcher;
-- the quote, date and robots checks;
-- the scoring rules;
-- the end-to-end API flow (rejections, conflicts, verification, revisits, audience tags);
-- scheduler dry runs;
-- the evaluator itself.
-
-**How I'd improve it and measure the effect of a change:** every write records the agent, skill version and model. To change a skill:
-1. Rerun the area.
-2. Run the golden-set evaluation.
-3. Compare recall, precision and date accuracy by skill version.
-
-Live runs found 4 bugs I wouldn't have found by reading code:
-- the Reviewer couldn't read PDFs;
-- audience tags were guessed;
-- the scheduler reported "done" when jobs had failed;
-- the shell safety check blocked the Tailor.
-
-Each fix has a test ([architecture history, v5 → v6](04-architecture-history.md)).
-
-## 6. Scale and cost
-
-**Where cost comes from:** LLM jobs. That's O(active areas × sources) per week, not O(trips) and not O(queries). Reading the feed costs no model calls.
-
-| Part | Cost |
-|---|---|
-| Trip Matcher, per trip | O(log n + k): indexed range on `(area_id, start, end)`, then a distance check on the k candidates |
-| Duplicate check, per event written | O(m), m = events in the area with overlapping dates (the dates narrow the candidates first) |
-| Coverage check, per CreateTrip | O(A) over areas. A spatial index only matters at thousands of areas |
-| Tailor | O(trips with changes) jobs; ranks are relative only within one trip |
-| Storage | Bounded by trip demand: only events that match a trip are kept |
-
-**Models and measured cost** (prices from platform.claude.com, fetched 30 Nov 2026):
-- **Prices:** Haiku 5.5 is $0.10 / $0.50 per million input / output tokens for prompts under 100k. Sonnet 5.5 is $2 / $10.
-- **Which agent uses which:** Haiku for the high-volume Finder and Tailor; Sonnet for the Scout and Reviewer, where judgement matters.
-- **Live Hermanus runs (4 sources, 2 trips):**
-  - first collection and review: $0.42;
-  - review rerun: $0.34;
-  - Tailor only: $0.04–0.05;
-  - a week with unchanged pages: about $0.04.
-- **Weekly at scale:** 40 active areas, most pages unchanged, about 5 areas collecting new events: roughly 40 × $0.04 + 5 × $0.40 ≈ **$3.60 a week**, under the $5 ceiling.
-- **Safeguards:** a per-job `--max-budget-usd` cap and a per-run `MAX_RUN_COST_USD` cap.
-- **Total spent on live development runs:** about $0.86.
-
-## 7. Why this tech
-
-- **Python, FastAPI, SQLite:** this is Magic Safari's own stack, and "simple over clever". FastAPI generates the OpenAPI schema agents read. SQLite is enough for thousands of events per area.
-- **Headless Claude Code as the agent runtime:** it is literally "a normal Claude using the API". Skills load natively. Each job has a tool allow-list and a budget, so there's almost no framework code.
-- **Static web UI (HTML/CSS/JS):** no build step, served by the API server, built from the approved Claude Design prototype.
-
-## 8. Execution plan, as run and as next steps
-
-Built in this order, highest risk first:
-1. **Time model and matcher** (hand-worked cases first).
-2. **Write checks:** the quote check, dates and robots.txt.
-3. **API tracer test.**
-4. **Scheduler** with dry runs.
-5. **Live runs.**
-6. **UI.**
-
-| Next | Risk addressed | Size |
+| Next step | Risk it addresses | Size |
 |---|---|---|
-| Run the Source Scout live for Hoedspruit | The scaling story is untested live | S, under $1 |
-| Add whalecoast.info as a source so the whale season (a brief example) is captured | Gap in coverage | S |
-| Automated persona tests for all three personas | Ranking quality regressions | M |
-| A "run all active areas" weekly job; areas go dormant when their last trip ends | Operations | S |
-| Parallel Reviewer above 20 events | Speed for new areas | M |
+| Check the 20 golden entries by hand | The evaluation rests on Claude's reading | Small |
+| Run the Source Scout live on Hoedspruit | The trip-driven design is untested outside Hermanus | Small, under $1 |
+| Add a whale-season source | A brief example is not captured | Small |
+| Collect for new trip dates even when a page is unchanged | A new trip in an existing area gets no new events today | Small |
+| A weekly job over all active areas; mark areas dormant | Runs are started by hand | Small |
+| Automated persona tests for the Tailor | Ranking quality can regress unnoticed | Medium |
 
-## 9. Time
+**Weekly cost at scale (an estimate, not measured):** 40 active areas, with about 5 collecting new events: 40 × $0.04 + 5 × $0.40 ≈ **$3.60 a week**.
 
-[ME: my own time, end to end, and where it went: reading, research review, pen and paper, design iterations v1–v5, UI review, build supervision, write-up. Claude's build time ran separately.]
+## 15. Time and process
+
+- **My time:** about 3–4 hours, over the 2-hour benchmark.
+- **Pen-and-paper notes:** photos are attached to my email reply. My v1 diagram in this repo was drawn in draw.io.
+- **Agent setup:** [CLAUDE.md](../CLAUDE.md), [AGENTS.md](../AGENTS.md), the runtime skills in [pipeline/.claude/skills/](../pipeline/.claude/skills/) and the planner skill.

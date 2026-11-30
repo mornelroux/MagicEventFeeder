@@ -4,7 +4,7 @@ An event feed for luxury travel planners. A planner creates a trip (one location
 
 ## Read first
 - `docs/diagrams/event-feed-v6.drawio`: current, as-built model (7 tables, 2 APIs, 4 agents)
-- `docs/04-architecture-history.md`: v1 (hand-drawn by the owner) to v6, with the decisions behind each change
+- `docs/04-architecture-history.md`: v1 (the owner's own design, drawn in draw.io) to v6, with the decisions behind each change
 - `docs/02-agent-pipeline-spec.md`: agents, scope, price, personas, checks
 - `docs/00-preliminary-design-review.md`: the decision blocks at the top override the body
 - `docs/01-trip-event-example.md`: hand-worked matching cases

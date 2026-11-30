@@ -1,7 +1,7 @@
 """Seed the demo: the three persona trips from docs/02 §6, created through the Planner API rules.
 
     python -m app.seed                 # trips only (the Source Scout finds sources)
-    python -m app.seed --sources       # also add hand-checked Hermanus sources from docs/research/03
+    python -m app.seed --sources       # also add Hermanus sources from the research pass in docs/research/03
 
 Coordinates are given so seeding needs no geocoding calls.
 """

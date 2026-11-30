@@ -1,4 +1,4 @@
-"""Golden-set evaluation: compares stored events with hand-checked expected results.
+"""Golden-set evaluation: compares stored events with expected results (human_checked says which a person has verified).
 
     uv run python -m app.eval                       # data/events.db vs tests/golden/hermanus.json
     uv run python -m app.eval --write docs/eval     # also save a dated markdown report
